@@ -30,6 +30,15 @@ button.s{background:transparent;color:var(--bad);border:1px solid var(--bd);widt
 </head>
 <body>
 <h1>🚗 سجل الكابتن بالمشاوير</h1>
+<div id="login" class="card">
+<h2>تسجيل الدخول</h2>
+<label>اسم المستخدم</label><input id="un" autocomplete="username" autocapitalize="none" dir="ltr">
+<label style="margin-top:8px">كلمة السر</label><input id="pw" type="password" autocomplete="current-password" dir="ltr">
+<button id="go">دخول</button>
+<div class="ok" id="lmsg" style="color:var(--bad)"></div>
+</div>
+<div id="main" style="display:none">
+<div class="row" style="border:0"><span class="mu" id="who"></span><button class="s" id="signout">تسجيل الخروج</button></div>
 <div class="mu" id="stat">💾 البيانات تُحفظ على جوالك</div>
 
 <div class="card"><h2>اليوم المختار</h2>
@@ -70,12 +79,7 @@ button.s{background:transparent;color:var(--bad);border:1px solid var(--bd);widt
 <div class="card" id="dayCard"></div>
 <div class="card" id="monthCard"></div>
 
-<div class="card"><h2>☁️ المزامنة مع Supabase</h2>
-<label>Project URL</label><input id="sbu" placeholder="https://xxxx.supabase.co" dir="ltr">
-<label style="margin-top:6px">anon key</label><input id="sbk" dir="ltr">
-<div class="grid" style="margin-top:6px"><div><label>الإيميل</label><input id="em" type="email" dir="ltr"></div><div><label>كلمة السر</label><input id="pw" type="password" dir="ltr"></div></div>
-<div class="grid"><button id="signin">دخول</button><button id="signup" class="o">إنشاء حساب</button></div>
-<div class="ok" id="msgC"></div></div>
+
 
 <div class="card"><h2>إعدادات الإيجار</h2>
 <div class="grid">
@@ -91,6 +95,7 @@ button.s{background:transparent;color:var(--bad);border:1px solid var(--bd);widt
 <button id="expD">تصدير الأيام (CSV)</button>
 <div class="ok" id="msgE"></div></div>
 
+</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -99,8 +104,9 @@ const f=v=>Math.round(v).toLocaleString("en-US");
 const APP={didi:"ديدي",indrive:"إن درايف"};
 const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 let S={trips:[],days:{},set:{rent:24000,days:26}},db=null;
-try{const r=JSON.parse(localStorage.getItem("ck")||"null");if(r&&r.trips)S=Object.assign(S,r)}catch(e){}
-function persist(){try{localStorage.setItem("ck",JSON.stringify(S));return true}catch(e){return false}}
+let KEY="ck_guest";
+function loadLocal(){try{const r=JSON.parse(localStorage.getItem(KEY)||"null");if(r&&r.trips)S=Object.assign(S,r)}catch(e){}}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){return false}}
 $("date").value=$("from").value=$("to").value=today();
 $("rent").value=S.set.rent;$("days").value=S.set.days;
 
@@ -202,10 +208,9 @@ async function exportCsv(name,cols,rows){
 $("expT").onclick=()=>exportCsv("trips.csv",["date","time","timeEnd","app","km","fare","area"],[...S.trips].sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||""))));
 $("expD").onclick=()=>exportCsv("days.csv",["date","hours","fuel","other","personal","odo0","odo1"],Object.values(S.days).sort((a,b)=>a.date.localeCompare(b.date)));
 
+const SB_URL="https://mgcgvgisdlhuedlwjbwh.supabase.co",SB_KEY="sb_publishable_r7Oe8wiE2eJPUViPyAFb4g_ovSEkCuG";
 let sb=null,uid=null;
-const L=k=>{try{return localStorage.getItem(k)||""}catch(e){return""}};
-const W=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-$("sbu").value=L("sbu");$("sbk").value=L("sbk");$("em").value=L("sem");
+const toEmail=u=>{u=u.trim().toLowerCase();return u.includes("@")?u:u+"@captain.app"};
 db={collection:name=>({doc:id=>({
   set:async o=>{if(!sb||!uid)return;
     const row=name==="trips"?{id:o.id,user_id:uid,date:o.date,app:o.app,time:o.time,time_end:o.timeEnd,km:o.km,fare:o.fare,area:o.area}
@@ -214,33 +219,44 @@ db={collection:name=>({doc:id=>({
   delete:async()=>{if(!sb||!uid)return;await sb.from(name).delete().eq("id",id);}})})};
 async function sync(){
   const t=await sb.from("trips").select("*"),d=await sb.from("days").select("*");
-  if(t.error||d.error){$("msgC").textContent="خطأ: "+((t.error||d.error).message);return}
+  if(t.error||d.error){$("stat").textContent="تعذرت المزامنة: "+((t.error||d.error).message);return}
   t.data.forEach(r=>{if(!S.trips.some(x=>x.id===r.id))S.trips.push({id:r.id,date:r.date,app:r.app,time:r.time||"",timeEnd:r.time_end||"",km:n(r.km),fare:n(r.fare),area:r.area||""})});
   d.data.forEach(r=>{if(!S.days[r.date])S.days[r.date]={date:r.date,hours:n(r.hours),fuel:n(r.fuel),other:n(r.other),personal:n(r.personal),odo0:n(r.odo0),odo1:n(r.odo1)}});
   persist();loadDay();
   for(const x of S.trips){try{await db.collection("trips").doc(x.id).set(x)}catch(e){}}
   for(const x of Object.values(S.days)){try{await db.collection("days").doc(x.date).set(x)}catch(e){}}
-  $("msgC").textContent="تمت المزامنة ✓ ("+uid.slice(0,6)+")";$("stat").textContent="💾 جوالك + ☁️ Supabase";
+  $("stat").textContent="☁️ متصل ومتزامن";
 }
-function client(){
-  const u=$("sbu").value.trim(),k=$("sbk").value.trim();
-  if(!u||!k){$("msgC").textContent="اكتب Project URL و anon key";return false}
-  W("sbu",u);W("sbk",k);W("sem",$("em").value);
-  if(!window.supabase){$("msgC").textContent="تعذر تحميل مكتبة Supabase";return false}
-  sb=window.supabase.createClient(u,k);return true;
+function enter(session){
+  uid=session.user.id;KEY="ck_"+uid;
+  S={trips:[],days:{},set:{rent:24000,days:26}};loadLocal();
+  $("rent").value=S.set.rent;$("days").value=S.set.days;
+  $("who").textContent="👤 "+(session.user.email||"").replace("@captain.app","");
+  $("login").style.display="none";$("main").style.display="block";
+  loadDay();$("stat").textContent="💾 جاري المزامنة…";sync();
 }
-async function auth(up){
-  if(!client())return;
-  const c={email:$("em").value.trim(),password:$("pw").value};
-  const r=up?await sb.auth.signUp(c):await sb.auth.signInWithPassword(c);
-  if(r.error){$("msgC").textContent="خطأ: "+r.error.message;return}
-  if(!r.data.session){$("msgC").textContent="تحقق من إيميلك لتأكيد الحساب ثم اضغط دخول";return}
-  uid=r.data.session.user.id;await sync();
-}
-$("signin").onclick=()=>auth(false);$("signup").onclick=()=>auth(true);
-(async()=>{if(L("sbu")&&L("sbk")&&window.supabase){sb=window.supabase.createClient(L("sbu"),L("sbk"));
-  const r=await sb.auth.getSession();if(r.data.session){uid=r.data.session.user.id;sync()}}})();
-loadDay();
+$("go").onclick=async()=>{
+  const m=$("lmsg");m.textContent="";
+  if(!sb){m.textContent="تعذر الاتصال. تأكد من الإنترنت وحدّث الصفحة.";return}
+  if(!$("un").value.trim()||!$("pw").value){m.textContent="اكتب اسم المستخدم وكلمة السر";return}
+  m.style.color="var(--mu)";m.textContent="جاري الدخول…";
+  let r;
+  try{r=await sb.auth.signInWithPassword({email:toEmail($("un").value),password:$("pw").value});}
+  catch(e){r={error:{message:String(e&&e.message||e),status:0}}}
+  m.style.color="var(--bad)";
+  if(r.error){
+    const bad=r.error.status===400||/invalid login|invalid credentials/i.test(r.error.message||"");
+    m.textContent=bad?"اسم المستخدم أو كلمة السر غير صحيحة":"تعذر الاتصال بالخادم ("+(r.error.message||"")+"). افتح الرابط من Safari وليس من المعاينة.";
+    return}
+  $("pw").value="";m.textContent="";enter(r.data.session);
+};
+$("pw").addEventListener("keydown",e=>{if(e.key==="Enter")$("go").click()});
+$("signout").onclick=async()=>{try{await sb.auth.signOut()}catch(x){}location.reload()};
+(async()=>{
+  if(!window.supabase){$("lmsg").textContent="تعذر تحميل الصفحة. تأكد من الإنترنت وحدّث.";return}
+  sb=window.supabase.createClient(SB_URL,SB_KEY);
+  try{const r=await sb.auth.getSession();if(r.data.session)enter(r.data.session)}catch(e){}
+})();
 </script>
 </body>
 </html>
